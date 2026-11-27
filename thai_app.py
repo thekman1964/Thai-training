@@ -36,11 +36,19 @@ def load_phrases():
             english = str(row.get("English", "")).strip()
             category = str(row.get("Category", "GENERAL")).strip().upper()
             
+            # Read Column E ("Repetitions"), default to 0 if blank or non-numeric
+            rep_raw = str(row.get("Repetitions", "0")).strip()
+            try:
+                repetitions = int(float(rep_raw)) if rep_raw else 0
+            except ValueError:
+                repetitions = 0
+            
             if thai and english:
                 cleaned.append({
                     "thai": thai,
                     "english": english,
-                    "category": category if category else "GENERAL"
+                    "category": category if category else "GENERAL",
+                    "repetitions": repetitions
                 })
         
         if cleaned:
@@ -49,9 +57,9 @@ def load_phrases():
         pass
 
     return [
-        {"thai": "เลี้ยวขวาครับ", "english": "Turn right please.", "category": "NAVIGATION"},
-        {"thai": "ตรงไปแล้วเลี้ยวซ้าย", "english": "Go straight then turn left.", "category": "NAVIGATION"},
-        {"thai": "ขอโทษครับ", "english": "Excuse me.", "category": "GENERAL"}
+        {"thai": "เลี้ยวขวาครับ", "english": "Turn right please.", "category": "NAVIGATION", "repetitions": 0},
+        {"thai": "ตรงไปแล้วเลี้ยวซ้าย", "english": "Go straight then turn left.", "category": "NAVIGATION", "repetitions": 0},
+        {"thai": "ขอโทษครับ", "english": "Excuse me.", "category": "GENERAL", "repetitions": 0}
     ], last_updated
 
 PHRASES_DB, LAST_UPDATED = load_phrases()
@@ -119,8 +127,24 @@ html_code = f"""
             display: flex;
             gap: 10px;
             margin-bottom: 12px;
+            align-items: center;
         }}
         .nav-grid .btn {{ flex: 1; margin-bottom: 0; height: 44px; font-size: 14px; }}
+        
+        /* Repetition counter box replacing NEXT button */
+        .rep-counter-box {{
+            flex: 1;
+            height: 44px;
+            background-color: #FFFFFF;
+            color: #28A745;
+            font-size: 26px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            border: 1px solid #E2E8F0;
+        }}
         
         hr {{ border: 0; border-top: 1px solid #e2e8f0; margin: 12px 0; }}
 
@@ -218,12 +242,12 @@ html_code = f"""
     <div id="englishDisplay" class="sub-text">Click "REVEAL" to view English translation</div>
 
     <button class="btn btn-blue" onclick="toggleReveal()">REVEAL</button>
-    <button class="btn btn-orange" onclick="playCurrentAudio()">PHRASE</button>
+    <button class="btn btn-orange" onclick="handlePhraseClick()">PHRASE</button>
 
     <div class="nav-grid">
         <button class="btn btn-dark" onclick="prevPhrase()">BACK</button>
         <button class="btn btn-green" onclick="randomPhrase()">RANDOM</button>
-        <button class="btn btn-dark" onclick="nextPhrase()">NEXT</button>
+        <div id="repCountDisplay" class="rep-counter-box" title="Repetitions">0</div>
     </div>
 
     <hr>
@@ -264,6 +288,8 @@ html_code = f"""
         let selectedCategories = new Set(allCategories);
         let currentIndex = 0;
         let isRevealed = false;
+        let historyStack = [0]; // Tracks exact sequence of viewed indices
+        let speechTimer = null;
 
         function renderCategoryModal() {{
             const container = document.getElementById('categoryContainer');
@@ -321,6 +347,7 @@ html_code = f"""
             document.getElementById('recordCount').innerText = `${{activeDb.length}} (Filtered)`;
             
             currentIndex = 0;
+            historyStack = [0];
             isRevealed = false;
             closeModal();
             updateCard();
@@ -330,11 +357,14 @@ html_code = f"""
             if (activeDb.length === 0) {{
                 document.getElementById('thaiDisplay').innerText = "No Records";
                 document.getElementById('englishDisplay').innerText = "Select categories in filter";
+                document.getElementById('repCountDisplay').innerText = "0";
                 return;
             }}
             
             const item = activeDb[currentIndex];
             document.getElementById('thaiDisplay').innerText = item.thai;
+            document.getElementById('repCountDisplay').innerText = item.repetitions ?? 0;
+            
             if (isRevealed) {{
                 document.getElementById('englishDisplay').innerText = item.english;
                 document.getElementById('englishDisplay').className = "eng-text";
@@ -350,33 +380,61 @@ html_code = f"""
             updateCard();
         }}
 
+        // Increment repetitions in memory, update UI, and ping Google Sheet Column E
+        function incrementRepetition(item) {{
+            if (!item) return;
+            item.repetitions = (item.repetitions || 0) + 1;
+            document.getElementById('repCountDisplay').innerText = item.repetitions;
+            
+            const targetUrl = WEB_APP_URL + `?action=increment&thai=${{encodeURIComponent(item.thai)}}&t=${{Date.now()}}`;
+            const beacon = new Image();
+            beacon.src = targetUrl;
+        }}
+
+        // Added 350ms warm-up pause so the first word isn't cut off
         function playCurrentAudio() {{
             if (activeDb.length === 0) return;
-            const utterance = new SpeechSynthesisUtterance(activeDb[currentIndex].thai);
-            utterance.lang = 'th-TH';
-            window.speechSynthesis.speak(utterance);
+            if (speechTimer) clearTimeout(speechTimer);
+            window.speechSynthesis.cancel();
+            
+            const textToSpeak = activeDb[currentIndex].thai;
+            speechTimer = setTimeout(() => {{
+                const utterance = new SpeechSynthesisUtterance(textToSpeak);
+                utterance.lang = 'th-TH';
+                window.speechSynthesis.speak(utterance);
+            }}, 350);
         }}
 
-        function nextPhrase() {{
+        // PHRASE button: plays audio AND increases repetition by 1
+        function handlePhraseClick() {{
             if (activeDb.length === 0) return;
-            currentIndex = (currentIndex + 1) % activeDb.length;
-            isRevealed = false;
-            updateCard();
+            incrementRepetition(activeDb[currentIndex]);
             playCurrentAudio();
         }}
 
+        // BACK button: goes back to the previous phrase displayed in history
         function prevPhrase() {{
             if (activeDb.length === 0) return;
-            currentIndex = (currentIndex - 1 + activeDb.length) % activeDb.length;
-            isRevealed = false;
-            updateCard();
-            playCurrentAudio();
+            if (historyStack.length > 1) {{
+                historyStack.pop(); // Remove current phrase
+                currentIndex = historyStack[historyStack.length - 1]; // Get previous phrase
+                isRevealed = false;
+                updateCard();
+                playCurrentAudio();
+            }}
         }}
 
+        // RANDOM button: picks a random phrase, records history, increases repetition by 1, plays audio
         function randomPhrase() {{
             if (activeDb.length === 0) return;
-            currentIndex = Math.floor(Math.random() * activeDb.length);
+            let nextIdx = Math.floor(Math.random() * activeDb.length);
+            if (activeDb.length > 1 && nextIdx === currentIndex) {{
+                nextIdx = (nextIdx + 1) % activeDb.length;
+            }}
+            currentIndex = nextIdx;
+            historyStack.push(currentIndex);
             isRevealed = false;
+            incrementRepetition(activeDb[currentIndex]);
             updateCard();
             playCurrentAudio();
         }}
@@ -448,9 +506,13 @@ html_code = f"""
         function speakRecognizedText() {{
             const txt = document.getElementById('speechOutput').value;
             if (txt && txt !== "Spoken Thai text...") {{
-                const utterance = new SpeechSynthesisUtterance(txt);
-                utterance.lang = 'th-TH';
-                window.speechSynthesis.speak(utterance);
+                if (speechTimer) clearTimeout(speechTimer);
+                window.speechSynthesis.cancel();
+                speechTimer = setTimeout(() => {{
+                    const utterance = new SpeechSynthesisUtterance(txt);
+                    utterance.lang = 'th-TH';
+                    window.speechSynthesis.speak(utterance);
+                }}, 350);
             }}
         }}
 
