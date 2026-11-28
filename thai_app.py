@@ -288,7 +288,7 @@ html_code = f"""
         let selectedCategories = new Set(allCategories);
         let currentIndex = 0;
         let isRevealed = false;
-        let historyStack = [0]; // Tracks exact sequence of viewed indices
+        let historyStack = [0];
         let speechTimer = null;
 
         function renderCategoryModal() {{
@@ -380,7 +380,6 @@ html_code = f"""
             updateCard();
         }}
 
-        // Increment repetitions in memory, update UI, and ping Google Sheet Column E
         function incrementRepetition(item) {{
             if (!item) return;
             item.repetitions = (item.repetitions || 0) + 1;
@@ -391,40 +390,54 @@ html_code = f"""
             beacon.src = targetUrl;
         }}
 
-        // Added 350ms warm-up pause so the first word isn't cut off
-        function playCurrentAudio() {{
-            if (activeDb.length === 0) return;
-            if (speechTimer) clearTimeout(speechTimer);
-            window.speechSynthesis.cancel();
-            
-            const textToSpeak = activeDb[currentIndex].thai;
+        // Robust speech helper: avoids clipping first syllable on mobile/Bluetooth audio wake-up
+        function speakThaiText(rawText) {{
+            if (!rawText || !window.speechSynthesis) return;
+            const cleanText = rawText.trim();
+            if (!cleanText) return;
+
+            if (speechTimer) {{
+                clearTimeout(speechTimer);
+                speechTimer = null;
+            }}
+
+            // Only cancel if an utterance is currently mid-speech to avoid engine glitching
+            if (window.speechSynthesis.speaking) {{
+                window.speechSynthesis.cancel();
+            }}
+
             speechTimer = setTimeout(() => {{
-                const utterance = new SpeechSynthesisUtterance(textToSpeak);
+                const utterance = new SpeechSynthesisUtterance("… " + cleanText);
                 utterance.lang = 'th-TH';
+                utterance.rate = 0.92;
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
                 window.speechSynthesis.speak(utterance);
-            }}, 350);
+            }}, 600);
         }}
 
-        // PHRASE button: plays audio AND increases repetition by 1
+        function playCurrentAudio() {{
+            if (activeDb.length === 0) return;
+            speakThaiText(activeDb[currentIndex].thai);
+        }}
+
         function handlePhraseClick() {{
             if (activeDb.length === 0) return;
             incrementRepetition(activeDb[currentIndex]);
             playCurrentAudio();
         }}
 
-        // BACK button: goes back to the previous phrase displayed in history
         function prevPhrase() {{
             if (activeDb.length === 0) return;
             if (historyStack.length > 1) {{
-                historyStack.pop(); // Remove current phrase
-                currentIndex = historyStack[historyStack.length - 1]; // Get previous phrase
+                historyStack.pop();
+                currentIndex = historyStack[historyStack.length - 1];
                 isRevealed = false;
                 updateCard();
                 playCurrentAudio();
             }}
         }}
 
-        // RANDOM button: picks a random phrase, records history, increases repetition by 1, plays audio
         function randomPhrase() {{
             if (activeDb.length === 0) return;
             let nextIdx = Math.floor(Math.random() * activeDb.length);
@@ -506,13 +519,7 @@ html_code = f"""
         function speakRecognizedText() {{
             const txt = document.getElementById('speechOutput').value;
             if (txt && txt !== "Spoken Thai text...") {{
-                if (speechTimer) clearTimeout(speechTimer);
-                window.speechSynthesis.cancel();
-                speechTimer = setTimeout(() => {{
-                    const utterance = new SpeechSynthesisUtterance(txt);
-                    utterance.lang = 'th-TH';
-                    window.speechSynthesis.speak(utterance);
-                }}, 350);
+                speakThaiText(txt);
             }}
         }}
 
