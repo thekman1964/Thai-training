@@ -36,7 +36,6 @@ def load_phrases():
             english = str(row.get("English", "")).strip()
             category = str(row.get("Category", "GENERAL")).strip().upper()
             
-            # Read Column E ("Repetitions"), default to 0 if blank or non-numeric
             rep_raw = str(row.get("Repetitions", "0")).strip()
             try:
                 repetitions = int(float(rep_raw)) if rep_raw else 0
@@ -64,7 +63,7 @@ def load_phrases():
 
 PHRASES_DB, LAST_UPDATED = load_phrases()
 
-# Extract unique categories dynamically
+# Extract unique categories dynamically from Column C ("Category")
 UNIQUE_CATEGORIES = sorted(list(set(p['category'] for p in PHRASES_DB)))
 json_data = json.dumps(PHRASES_DB)
 json_cats = json.dumps(UNIQUE_CATEGORIES)
@@ -102,7 +101,6 @@ html_code = f"""
         .sub-text {{ font-size: 14px; color: #777; margin-bottom: 12px; min-height: 22px; }}
         .eng-text {{ font-size: 20px; font-weight: bold; color: #0066CC; margin-bottom: 12px; min-height: 22px; }}
         
-        /* Larger, more touch-friendly buttons with generous spacing */
         .btn {{
             width: 100%;
             height: 48px;
@@ -131,7 +129,6 @@ html_code = f"""
         }}
         .nav-grid .btn {{ flex: 1; margin-bottom: 0; height: 44px; font-size: 14px; }}
         
-        /* Repetition counter box replacing NEXT button */
         .rep-counter-box {{
             flex: 1;
             height: 44px;
@@ -390,7 +387,6 @@ html_code = f"""
             beacon.src = targetUrl;
         }}
 
-        // Robust speech helper: avoids clipping first syllable on mobile/Bluetooth audio wake-up
         function speakThaiText(rawText) {{
             if (!rawText || !window.speechSynthesis) return;
             const cleanText = rawText.trim();
@@ -401,7 +397,6 @@ html_code = f"""
                 speechTimer = null;
             }}
 
-            // Only cancel if an utterance is currently mid-speech to avoid engine glitching
             if (window.speechSynthesis.speaking) {{
                 window.speechSynthesis.cancel();
             }}
