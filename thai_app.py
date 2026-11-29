@@ -287,6 +287,7 @@ html_code = f"""
         let isRevealed = false;
         let historyStack = [0];
         let speechTimer = null;
+        let activeUtterances = [];
 
         function renderCategoryModal() {{
             const container = document.getElementById('categoryContainer');
@@ -387,6 +388,12 @@ html_code = f"""
             beacon.src = targetUrl;
         }}
 
+        function releaseUtterance(utt) {{
+            activeUtterances = activeUtterances.filter(item => item !== utt);
+        }}
+
+        // Prevents start clipping by keeping utterance references alive, resuming paused synthesis,
+        // avoiding racey cancel() calls, and allowing a 700ms audio route wake-up delay.
         function speakThaiText(rawText) {{
             if (!rawText || !window.speechSynthesis) return;
             const cleanText = rawText.trim();
@@ -397,18 +404,33 @@ html_code = f"""
                 speechTimer = null;
             }}
 
-            if (window.speechSynthesis.speaking) {{
-                window.speechSynthesis.cancel();
-            }}
+            try {{
+                if (window.speechSynthesis.paused) {{
+                    window.speechSynthesis.resume();
+                }}
+                if (window.speechSynthesis.speaking) {{
+                    window.speechSynthesis.cancel();
+                }}
+            }} catch (e) {{}}
 
             speechTimer = setTimeout(() => {{
-                const utterance = new SpeechSynthesisUtterance("… " + cleanText);
-                utterance.lang = 'th-TH';
-                utterance.rate = 0.92;
-                utterance.pitch = 1.0;
-                utterance.volume = 1.0;
-                window.speechSynthesis.speak(utterance);
-            }}, 600);
+                try {{
+                    if (window.speechSynthesis.paused) {{
+                        window.speechSynthesis.resume();
+                    }}
+                    const utterance = new SpeechSynthesisUtterance(", " + cleanText);
+                    utterance.lang = 'th-TH';
+                    utterance.rate = 0.9;
+                    utterance.pitch = 1.0;
+                    utterance.volume = 1.0;
+
+                    activeUtterances.push(utterance);
+                    utterance.onend = () => releaseUtterance(utterance);
+                    utterance.onerror = () => releaseUtterance(utterance);
+
+                    window.speechSynthesis.speak(utterance);
+                }} catch (e) {{}}
+            }}, 700);
         }}
 
         function playCurrentAudio() {{
