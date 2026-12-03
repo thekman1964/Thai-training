@@ -63,7 +63,7 @@ def load_phrases():
 
 PHRASES_DB, LAST_UPDATED = load_phrases()
 
-# Extract unique categories dynamically from Column C ("Category")
+# Extract unique categories dynamically
 UNIQUE_CATEGORIES = sorted(list(set(p['category'] for p in PHRASES_DB)))
 json_data = json.dumps(PHRASES_DB)
 json_cats = json.dumps(UNIQUE_CATEGORIES)
@@ -289,6 +289,16 @@ html_code = f"""
         let speechTimer = null;
         let activeUtterances = [];
 
+        function getThaiVoice() {{
+            if (!window.speechSynthesis || !window.speechSynthesis.getVoices) return null;
+            const voices = window.speechSynthesis.getVoices() || [];
+            return voices.find(v => (v.lang || '').toLowerCase().startsWith('th')) || null;
+        }}
+
+        if (window.speechSynthesis && window.speechSynthesis.addEventListener) {{
+            window.speechSynthesis.addEventListener('voiceschanged', () => getThaiVoice());
+        }}
+
         function renderCategoryModal() {{
             const container = document.getElementById('categoryContainer');
             container.innerHTML = '';
@@ -392,8 +402,7 @@ html_code = f"""
             activeUtterances = activeUtterances.filter(item => item !== utt);
         }}
 
-        // Prevents start clipping by keeping utterance references alive, resuming paused synthesis,
-        // avoiding racey cancel() calls, and allowing a 700ms audio route wake-up delay.
+        // Increased start pause (950ms + lead-in pause) and explicit Thai voice selection
         function speakThaiText(rawText) {{
             if (!rawText || !window.speechSynthesis) return;
             const cleanText = rawText.trim();
@@ -418,7 +427,11 @@ html_code = f"""
                     if (window.speechSynthesis.paused) {{
                         window.speechSynthesis.resume();
                     }}
-                    const utterance = new SpeechSynthesisUtterance(", " + cleanText);
+                    const utterance = new SpeechSynthesisUtterance("… … " + cleanText);
+                    const thaiVoice = getThaiVoice();
+                    if (thaiVoice) {{
+                        utterance.voice = thaiVoice;
+                    }}
                     utterance.lang = 'th-TH';
                     utterance.rate = 0.9;
                     utterance.pitch = 1.0;
@@ -430,7 +443,7 @@ html_code = f"""
 
                     window.speechSynthesis.speak(utterance);
                 }} catch (e) {{}}
-            }}, 700);
+            }}, 950);
         }}
 
         function playCurrentAudio() {{
@@ -470,103 +483,3 @@ html_code = f"""
         }}
 
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        let recognition;
-        
-        if (SpeechRecognition) {{
-            recognition = new SpeechRecognition();
-            recognition.lang = 'th-TH';
-            recognition.continuous = false;
-            recognition.interimResults = false;
-            
-            recognition.onresult = async (event) => {{
-                const text = event.results[0][0].transcript.trim();
-                document.getElementById('speechOutput').value = text;
-                resetSttBtn();
-                
-                document.getElementById('speechTrans').value = "Translating...";
-                
-                const cleanedText = text.normalize('NFC');
-                const match = fullDb.find(item => item.thai.trim().normalize('NFC') === cleanedText);
-                
-                if (match) {{
-                    document.getElementById('speechTrans').value = match.english;
-                }} else {{
-                    try {{
-                        const apiRes = await fetch(`https://api.mymemory.translated.net/get?q=${{encodeURIComponent(text)}}&langpair=th|en`);
-                        const apiData = await apiRes.json();
-                        if (apiData && apiData.responseData && apiData.responseData.translatedText) {{
-                            document.getElementById('speechTrans').value = apiData.responseData.translatedText;
-                        }} else {{
-                            document.getElementById('speechTrans').value = "Translation unavailable";
-                        }}
-                    }} catch (err) {{
-                        document.getElementById('speechTrans').value = "Translation unavailable";
-                    }}
-                }}
-            }};
-
-            recognition.onerror = () => resetSttBtn();
-            recognition.onend = () => resetSttBtn();
-        }}
-
-        function startRecognition() {{
-            if (recognition) {{
-                try {{
-                    recognition.start();
-                    const btn = document.getElementById('sttBtn');
-                    btn.innerText = "LISTENING...";
-                    btn.style.backgroundColor = "#CC0000";
-                }} catch(e) {{ 
-                    try {{ recognition.stop(); }} catch(err) {{}}
-                    resetSttBtn();
-                }}
-            }} else {{
-                alert("Speech recognition is not supported in this browser.");
-            }}
-        }}
-
-        function resetSttBtn() {{
-            const btn = document.getElementById('sttBtn');
-            if (btn) {{
-                btn.innerText = "TRANSLATE";
-                btn.style.backgroundColor = "#FF6600";
-            }}
-        }}
-
-        function speakRecognizedText() {{
-            const txt = document.getElementById('speechOutput').value;
-            if (txt && txt !== "Spoken Thai text...") {{
-                speakThaiText(txt);
-            }}
-        }}
-
-        function addSpokenToSheet() {{
-            const thaiText = document.getElementById('speechOutput').value.trim();
-            let engText = document.getElementById('speechTrans').value.trim();
-            
-            if (!thaiText || thaiText === "Spoken Thai text...") {{
-                alert("Please enter or speak a Thai phrase first.");
-                return;
-            }}
-
-            if (!engText || engText === "Translating..." || engText === "Translation unavailable") {{
-                let userEng = prompt("Enter English translation for: " + thaiText);
-                if (userEng === null) return;
-                engText = userEng.trim();
-                document.getElementById('speechTrans').value = engText;
-            }}
-
-            const targetUrl = WEB_APP_URL + `?thai=${{encodeURIComponent(thaiText)}}&english=${{encodeURIComponent(engText)}}&category=SPOKEN`;
-            const beacon = new Image();
-            beacon.src = targetUrl;
-            
-            alert("Added to Google Sheet successfully!");
-        }}
-
-        updateCard();
-    </script>
-</body>
-</html>
-"""
-
-components.html(html_code, height=690, scrolling=False)
