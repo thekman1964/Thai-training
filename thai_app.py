@@ -180,4 +180,406 @@ html_code = f"""
         .meta-info {{ font-size: 12px; color: #555; margin-top: 8px; line-height: 1.4; }}
 
         .modal-overlay {{
-            display: none
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }}
+        .modal-content {{
+            background-color: #ffffff;
+            width: 90%;
+            max-width: 340px;
+            border-radius: 12px;
+            padding: 16px;
+            text-align: left;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            max-height: 75vh;
+            display: flex;
+            flex-direction: column;
+        }}
+        .modal-header {{
+            font-size: 16px;
+            font-weight: bold;
+            color: #1E293B;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }}
+        .cat-list {{
+            overflow-y: auto;
+            flex-grow: 1;
+            margin-bottom: 14px;
+            padding-right: 4px;
+        }}
+        .cat-item {{
+            display: flex;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid #F1F5F9;
+            font-size: 14px;
+            color: #334155;
+            cursor: pointer;
+        }}
+        .cat-item input {{
+            margin-right: 10px;
+            width: 18px;
+            height: 18px;
+            accent-color: #0066CC;
+        }}
+        .modal-actions {{
+            display: flex;
+            gap: 8px;
+        }}
+        .modal-actions button {{
+            flex: 1;
+            height: 38px;
+            font-size: 13px;
+        }}
+    </style>
+</head>
+<body>
+
+    <img src="https://upload.wikimedia.org/wikipedia/commons/a/a9/Flag_of_Thailand.svg" class="flag" alt="Thai Flag">
+    <div class="title">Thai Listening and Reading</div>
+
+    <button class="filter-btn-pill" onclick="openModal()">
+        ⚙️ Filter: <span id="pillCatLabel">ALL</span>
+    </button>
+
+    <div id="thaiDisplay" class="thai-text"></div>
+    <div id="englishDisplay" class="sub-text">Click "REVEAL" to view English translation</div>
+
+    <button class="btn btn-blue" onclick="toggleReveal()">REVEAL</button>
+    <button class="btn btn-orange" onclick="handlePhraseClick()">PHRASE</button>
+
+    <div class="nav-grid">
+        <button class="btn btn-dark" onclick="prevPhrase()">BACK</button>
+        <button class="btn btn-green" onclick="randomPhrase()">RANDOM</button>
+        <div id="repCountDisplay" class="rep-counter-box" title="Repetitions">0</div>
+    </div>
+
+    <hr>
+
+    <input type="text" id="speechOutput" class="spoken-title" value="Spoken Thai text...">
+    <input type="text" id="speechTrans" class="spoken-trans" value="English translation...">
+
+    <button id="sttBtn" class="btn btn-orange" onclick="startRecognition()">TRANSLATE</button>
+    <button class="btn btn-outline" onclick="speakRecognizedText()">HEAR SPOKEN THAI TEXT</button>
+    <button class="btn btn-purple" onclick="addSpokenToSheet()">ADD TO SHEET</button>
+
+    <div class="meta-info">
+        <div><b>Available Records:</b> <span id="recordCount">{len(PHRASES_DB)}</span></div>
+        <div><b>Spreadsheet Last Updated:</b> {LAST_UPDATED}</div>
+    </div>
+
+    <div id="filterModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span>Select Categories</span>
+                <span style="cursor:pointer; font-size: 18px;" onclick="closeModal()">✕</span>
+            </div>
+            <div class="cat-list" id="categoryContainer"></div>
+            <div class="modal-actions">
+                <button class="btn btn-dark" onclick="selectAllCategories(true)">All</button>
+                <button class="btn btn-dark" onclick="selectAllCategories(false)">Clear</button>
+                <button class="btn btn-blue" onclick="applyFilters()">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const fullDb = {json_data};
+        const allCategories = {json_cats};
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbztke4DWB6dRnKpk-lel6kKZt5uU9fhvDxWrEaUFF7Rc9chuPrBgj9YOcNj8uCg-1sa/exec";
+
+        let activeDb = [...fullDb];
+        let selectedCategories = new Set(allCategories);
+        let currentIndex = 0;
+        let isRevealed = false;
+        let historyStack = [0];
+        let speechTimer = null;
+        let activeUtterances = [];
+
+        function renderCategoryModal() {{
+            const container = document.getElementById("categoryContainer");
+            container.innerHTML = "";
+
+            allCategories.forEach(cat => {{
+                const item = document.createElement("label");
+                item.className = "cat-item";
+                const isChecked = selectedCategories.has(cat) ? "checked" : "";
+                item.innerHTML = `<input type="checkbox" value="${{cat}}" ${{isChecked}} onchange="toggleCategory('${{cat}}')"> ${{cat}}`;
+                container.appendChild(item);
+            }});
+        }}
+
+        function toggleCategory(cat) {{
+            if (selectedCategories.has(cat)) {{
+                selectedCategories.delete(cat);
+            }} else {{
+                selectedCategories.add(cat);
+            }}
+        }}
+
+        function selectAllCategories(status) {{
+            if (status) {{
+                selectedCategories = new Set(allCategories);
+            }} else {{
+                selectedCategories.clear();
+            }}
+            renderCategoryModal();
+        }}
+
+        function openModal() {{
+            renderCategoryModal();
+            document.getElementById("filterModal").style.display = "flex";
+        }}
+
+        function closeModal() {{
+            document.getElementById("filterModal").style.display = "none";
+        }}
+
+        function applyFilters() {{
+            if (selectedCategories.size === 0) {{
+                alert("Please select at least one category.");
+                return;
+            }}
+
+            activeDb = fullDb.filter(item => selectedCategories.has(item.category));
+
+            if (selectedCategories.size === allCategories.length) {{
+                document.getElementById("pillCatLabel").innerText = "ALL";
+            }} else {{
+                document.getElementById("pillCatLabel").innerText = `${{selectedCategories.size}} Selected`;
+            }}
+
+            document.getElementById("recordCount").innerText = `${{activeDb.length}} (Filtered)`;
+
+            currentIndex = 0;
+            historyStack = [0];
+            isRevealed = false;
+            closeModal();
+            updateCard();
+        }}
+
+        function updateCard() {{
+            if (activeDb.length === 0) {{
+                document.getElementById("thaiDisplay").innerText = "No Records";
+                document.getElementById("englishDisplay").innerText = "Select categories in filter";
+                document.getElementById("repCountDisplay").innerText = "0";
+                return;
+            }}
+
+            const item = activeDb[currentIndex];
+            document.getElementById("thaiDisplay").innerText = item.thai;
+            document.getElementById("repCountDisplay").innerText = item.repetitions ?? 0;
+
+            if (isRevealed) {{
+                document.getElementById("englishDisplay").innerText = item.english;
+                document.getElementById("englishDisplay").className = "eng-text";
+            }} else {{
+                document.getElementById("englishDisplay").innerText = 'Click "REVEAL" to view English translation';
+                document.getElementById("englishDisplay").className = "sub-text";
+            }}
+        }}
+
+        function toggleReveal() {{
+            if (activeDb.length === 0) return;
+            isRevealed = !isRevealed;
+            updateCard();
+        }}
+
+        function incrementRepetition(item) {{
+            if (!item) return;
+            item.repetitions = (item.repetitions || 0) + 1;
+            document.getElementById("repCountDisplay").innerText = item.repetitions;
+
+            const targetUrl = WEB_APP_URL + `?action=increment&thai=${{encodeURIComponent(item.thai)}}&t=${{Date.now()}}`;
+            const beacon = new Image();
+            beacon.src = targetUrl;
+        }}
+
+        function releaseUtterance(utt) {{
+            activeUtterances = activeUtterances.filter(item => item !== utt);
+        }}
+
+        function speakThaiText(rawText) {{
+            if (!rawText || !window.speechSynthesis) return;
+            const cleanText = rawText.replace(/\u25CC/g, "").trim();
+            if (!cleanText) return;
+
+            if (speechTimer) {{
+                clearTimeout(speechTimer);
+                speechTimer = null;
+            }}
+
+            try {{
+                if (window.speechSynthesis.paused) {{
+                    window.speechSynthesis.resume();
+                }}
+                if (window.speechSynthesis.speaking) {{
+                    window.speechSynthesis.cancel();
+                }}
+            }} catch (e) {{}}
+
+            speechTimer = setTimeout(() => {{
+                try {{
+                    if (window.speechSynthesis.paused) {{
+                        window.speechSynthesis.resume();
+                    }}
+                    const utterance = new SpeechSynthesisUtterance("… , " + cleanText);
+                    utterance.lang = "th-TH";
+                    utterance.rate = 0.9;
+                    utterance.pitch = 1.0;
+                    utterance.volume = 1.0;
+
+                    activeUtterances.push(utterance);
+                    utterance.onend = () => releaseUtterance(utterance);
+                    utterance.onerror = () => releaseUtterance(utterance);
+
+                    window.speechSynthesis.speak(utterance);
+                }} catch (e) {{}}
+            }}, 1300);
+        }}
+
+        function playCurrentAudio() {{
+            if (activeDb.length === 0) return;
+            speakThaiText(activeDb[currentIndex].thai);
+        }}
+
+        function handlePhraseClick() {{
+            if (activeDb.length === 0) return;
+            incrementRepetition(activeDb[currentIndex]);
+            playCurrentAudio();
+        }}
+
+        function prevPhrase() {{
+            if (activeDb.length === 0) return;
+            if (historyStack.length > 1) {{
+                historyStack.pop();
+                currentIndex = historyStack[historyStack.length - 1];
+                isRevealed = false;
+                updateCard();
+                playCurrentAudio();
+            }}
+        }}
+
+        function randomPhrase() {{
+            if (activeDb.length === 0) return;
+            let nextIdx = Math.floor(Math.random() * activeDb.length);
+            if (activeDb.length > 1 && nextIdx === currentIndex) {{
+                nextIdx = (nextIdx + 1) % activeDb.length;
+            }}
+            currentIndex = nextIdx;
+            historyStack.push(currentIndex);
+            isRevealed = false;
+            incrementRepetition(activeDb[currentIndex]);
+            updateCard();
+            playCurrentAudio();
+        }}
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+
+        if (SpeechRecognition) {{
+            recognition = new SpeechRecognition();
+            recognition.lang = "th-TH";
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            recognition.onresult = async (event) => {{
+                const text = event.results[0][0].transcript.trim();
+                document.getElementById("speechOutput").value = text;
+                resetSttBtn();
+
+                document.getElementById("speechTrans").value = "Translating...";
+
+                const cleanedText = text.normalize("NFC");
+                const match = fullDb.find(item => item.thai.trim().normalize("NFC") === cleanedText);
+
+                if (match) {{
+                    document.getElementById("speechTrans").value = match.english;
+                }} else {{
+                    try {{
+                        const apiRes = await fetch(`https://api.mymemory.translated.net/get?q=${{encodeURIComponent(text)}}&langpair=th|en`);
+                        const apiData = await apiRes.json();
+                        if (apiData && apiData.responseData && apiData.responseData.translatedText) {{
+                            document.getElementById("speechTrans").value = apiData.responseData.translatedText;
+                        }} else {{
+                            document.getElementById("speechTrans").value = "Translation unavailable";
+                        }}
+                    }} catch (err) {{
+                        document.getElementById("speechTrans").value = "Translation unavailable";
+                    }}
+                }}
+            }};
+
+            recognition.onerror = () => resetSttBtn();
+            recognition.onend = () => resetSttBtn();
+        }}
+
+        function startRecognition() {{
+            if (recognition) {{
+                try {{
+                    recognition.start();
+                    const btn = document.getElementById("sttBtn");
+                    btn.innerText = "LISTENING...";
+                    btn.style.backgroundColor = "#CC0000";
+                }} catch(e) {{
+                    try {{ recognition.stop(); }} catch(err) {{}}
+                    resetSttBtn();
+                }}
+            }} else {{
+                alert("Speech recognition is not supported in this browser.");
+            }}
+        }}
+
+        function resetSttBtn() {{
+            const btn = document.getElementById("sttBtn");
+            if (btn) {{
+                btn.innerText = "TRANSLATE";
+                btn.style.backgroundColor = "#FF6600";
+            }}
+        }}
+
+        function speakRecognizedText() {{
+            const txt = document.getElementById("speechOutput").value;
+            if (txt && txt !== "Spoken Thai text...") {{
+                speakThaiText(txt);
+            }}
+        }}
+
+        function addSpokenToSheet() {{
+            const thaiText = document.getElementById("speechOutput").value.trim();
+            let engText = document.getElementById("speechTrans").value.trim();
+
+            if (!thaiText || thaiText === "Spoken Thai text...") {{
+                alert("Please enter or speak a Thai phrase first.");
+                return;
+            }}
+
+            if (!engText || engText === "Translating..." || engText === "Translation unavailable") {{
+                let userEng = prompt("Enter English translation for: " + thaiText);
+                if (userEng === null) return;
+                engText = userEng.trim();
+                document.getElementById("speechTrans").value = engText;
+            }}
+
+            const targetUrl = WEB_APP_URL + `?thai=${{encodeURIComponent(thaiText)}}&english=${{encodeURIComponent(engText)}}&category=SPOKEN`;
+            const beacon = new Image();
+            beacon.src = targetUrl;
+
+            alert("Added to Google Sheet successfully!");
+        }}
+
+        updateCard();
+    </script>
+</body>
+</html>
+"""
+
+components.html(html_code, height=690, scrolling=False)
