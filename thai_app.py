@@ -86,9 +86,6 @@ html_code = f"""
 <html>
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;700&display=swap" rel="stylesheet">
     <style>
         * {{ box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }}
         body {{ margin: 0; padding: 6px; background-color: #ffffff; text-align: center; }}
@@ -112,7 +109,7 @@ html_code = f"""
         }}
         .filter-btn-pill:hover {{ background-color: #E2E8F0; }}
 
-        .thai-text {{ font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif; font-size: 30px; font-weight: bold; color: #000; margin: 6px 0; min-height: 44px; }}
+        .thai-text {{ font-size: 30px; font-weight: bold; color: #000; margin: 6px 0; min-height: 44px; }}
         .sub-text {{ font-size: 14px; color: #777; margin-bottom: 12px; min-height: 22px; }}
         .eng-text {{ font-size: 20px; font-weight: bold; color: #0066CC; margin-bottom: 12px; min-height: 22px; }}
 
@@ -161,7 +158,7 @@ html_code = f"""
         hr {{ border: 0; border-top: 1px solid #e2e8f0; margin: 12px 0; }}
 
         .spoken-title {{
-            color: #FF6600; font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif; font-size: 22px; font-weight: bold; margin-bottom: 4px; min-height: 36px;
+            color: #FF6600; font-size: 22px; font-weight: bold; margin-bottom: 4px; min-height: 36px;
             border: 2px dashed #FF6600; border-radius: 8px; padding: 6px; outline: none; background: #FFF9F5; width: 100%; text-align: center;
         }}
         .spoken-trans {{
@@ -540,17 +537,12 @@ html_code = f"""
 
         function resetSttBtn() {{
             const btn = document.getElementById("sttBtn");
-            if (btn) {{
-                btn.innerText = "TRANSLATE";
-                btn.style.backgroundColor = "#FF6600";
-            }}
+            if (btn) {{ btn.innerText = "TRANSLATE"; btn.style.backgroundColor = "#FF6600"; }}
         }}
 
         function speakRecognizedText() {{
             const txt = document.getElementById("speechOutput").value;
-            if (txt && txt !== "Spoken Thai text...") {{
-                speakThaiText(txt);
-            }}
+            if (txt && txt !== "Spoken Thai text...") speakThaiText(txt);
         }}
 
         function addSpokenToSheet() {{
