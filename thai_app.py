@@ -24,8 +24,8 @@ st.markdown(
 
 
 def format_thai_vowels(text: str) -> str:
-    # Only replace a hyphen directly before a Thai combining vowel/tone mark
-    return re.sub(r"-(?=[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E])", "\u25CC", text)
+    # Replace a hyphen directly before Thai combining marks or spacing vowels (ะ, า, ำ)
+    return re.sub(r"-(?=[\u0E30-\u0E3A\u0E47-\u0E4E])", "\u25CC", text)
 
 
 # --- LOAD DATASET WITHOUT PANDAS ---
