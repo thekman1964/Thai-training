@@ -474,5 +474,127 @@ html_code = f"""
         }}
 
         function randomPhrase() {{
-            if (activeDb.length === 0) return;
+            if (activeDb.length === 0) return;            let nextIdx = Math.floor(Math.random() * activeDb.length);
+            if (activeDb.length > 1 && nextIdx === currentIndex) {{
+                nextIdx = (nextIdx + 1) % activeDb.length;
+            }}
+            currentIndex = nextIdx;
+            historyStack.push(currentIndex);
+            isRevealed = false;
+            incrementRepetition(activeDb[currentIndex]);
+            updateCard();
+            playCurrentAudio();
+        }}
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+
+        if (SpeechRecognition) {{
+            recognition = new SpeechRecognition();
+            recognition.lang = "th-TH";
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            recognition.onresult = async (event) => {{
+                const text = event.results[0][0].transcript.trim();
+                document.getElementById("speechOutput").value = text;
+                resetSttBtn();
+
+                document.getElementById("speechTrans").value = "Translating...";
+
+                const targetNorm = normalizeThaiForMatch(text);
+                const match = fullDb.find(item => normalizeThaiForMatch(item.thai) === targetNorm);
+
+                if (match) {{
+                    document.getElementById("speechTrans").value = match.english;
+                    return;
+                }}
+
+                try {{
+                    const apiRes = await fetch(`https://api.mymemory.translated.net/get?q=${{encodeURIComponent(text)}}&langpair=th|en`);
+                    const apiData = await apiRes.json();
+                    const statusCode = Number(apiData?.responseStatus ?? 200);
+                    const translated = (apiData?.responseData?.translatedText || "").trim();
+
+                    const looksLikeError =
+                        !translated ||
+                        statusCode !== 200 ||
+                        /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID LANGUAGE PAIR/i.test(translated);
+
+                    document.getElementById("speechTrans").value = looksLikeError
+                        ? "No sheet match — tap to enter English"
+                        : translated;
+                }} catch (err) {{
+                    document.getElementById("speechTrans").value = "No sheet match — tap to enter English";
+                }}
+            }};
+
+            recognition.onerror = () => resetSttBtn();
+            recognition.onend = () => resetSttBtn();
+        }}
+
+        function startRecognition() {{
+            if (recognition) {{
+                try {{
+                    recognition.start();
+                    const btn = document.getElementById("sttBtn");
+                    btn.innerText = "LISTENING...";
+                    btn.style.backgroundColor = "#CC0000";
+                }} catch(e) {{
+                    try {{ recognition.stop(); }} catch(err) {{}}
+                    resetSttBtn();
+                }}
+            }} else {{
+                alert("Speech recognition is not supported in this browser.");
+            }}
+        }}
+
+        function resetSttBtn() {{
+            const btn = document.getElementById("sttBtn");
+            if (btn) {{ btn.innerText = "TRANSLATE"; btn.style.backgroundColor = "#FF6600"; }}
+        }}
+
+        function speakRecognizedText() {{
+            const txt = document.getElementById("speechOutput").value;
+            if (txt && txt !== "Spoken Thai text...") speakThaiText(txt);
+        }}
+
+        function addSpokenToSheet() {{
+            const thaiText = document.getElementById("speechOutput").value.trim();
+            let engText = document.getElementById("speechTrans").value.trim();
+
+            if (!thaiText || thaiText === "Spoken Thai text...") {{
+                alert("Please enter or speak a Thai phrase first.");
+                return;
+            }}
+
+            if (
+                !engText ||
+                engText === "English translation..." ||
+                engText === "Translating..." ||
+                engText === "Translation unavailable" ||
+                engText === "No sheet match — tap to enter English"
+            ) {{
+                let userEng = prompt("Enter English translation for: " + thaiText);
+                if (userEng === null) return;
+                engText = userEng.trim();
+                if (!engText) return;
+                document.getElementById("speechTrans").value = engText;
+            }}
+
+            const targetUrl = WEB_APP_URL + `?thai=${{encodeURIComponent(thaiText)}}&english=${{encodeURIComponent(engText)}}&category=SPOKEN`;
+            const beacon = new Image();
+            beacon.src = targetUrl;
+
+            alert("Added to Google Sheet successfully!");
+        }}
+
+        updateCard();
+    </script>
+</body>
+</html>
+"""
+
+components.html(html_code, height=690, scrolling=False)
+
             
