@@ -128,6 +128,7 @@ html_code = f"""
 
         .btn-blue {{ background-color: #0066CC; }}
         .btn-orange {{ background-color: #FF6600; }}
+        .btn-phrase {{ background-color: #FF6600; border: 2px solid #000000; }}
         .btn-dark {{ background-color: #1A202C; }}
         .btn-green {{ background-color: #28A745; }}
         .btn-purple {{ background-color: #8E44AD; }}
@@ -251,7 +252,7 @@ html_code = f"""
     <div id="englishDisplay" class="sub-text">Click "REVEAL" to view English translation</div>
 
     <button class="btn btn-blue" onclick="toggleReveal()">REVEAL</button>
-    <button class="btn btn-orange" onclick="handlePhraseClick()">PHRASE</button>
+    <button class="btn btn-phrase" onclick="handlePhraseClick()">PHRASE</button>
 
     <div class="nav-grid">
         <button class="btn btn-dark" onclick="prevPhrase()">BACK</button>
@@ -474,7 +475,8 @@ html_code = f"""
         }}
 
         function randomPhrase() {{
-            if (activeDb.length === 0) return;            let nextIdx = Math.floor(Math.random() * activeDb.length);
+            if (activeDb.length === 0) return;
+            let nextIdx = Math.floor(Math.random() * activeDb.length);
             if (activeDb.length > 1 && nextIdx === currentIndex) {{
                 nextIdx = (nextIdx + 1) % activeDb.length;
             }}
@@ -596,5 +598,3 @@ html_code = f"""
 """
 
 components.html(html_code, height=690, scrolling=False)
-
-            
